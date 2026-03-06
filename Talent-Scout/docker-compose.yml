@@ -1,0 +1,73 @@
+version: "3.9"
+
+services:
+  # El "Cerebro" de STAICKA: Motor de análisis local
+  api:
+    build: ./backend
+    container_name: talentscout_api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - MONGO_URI=mongodb://admin:talentscout2026@mongodb:27017/
+      - MONGO_DB_NAME=talent_scout
+      - SPACY_MODEL=es_core_news_md
+    depends_on:
+      - mongodb
+    networks:
+      - talentscout_net
+
+  # Interfaz de Usuario: Next.js + Tailwind (Aqua Theme)
+  frontend:
+    build: ./frontend
+    container_name: talentscout_web
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+    depends_on:
+      - api
+    networks:
+      - talentscout_net
+
+  # Base de Datos: Almacén de perfiles en MongoDB
+  mongodb:
+    image: mongo:7.0
+    container_name: talentscout_mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: talentscout2026
+      MONGO_INITDB_DATABASE: talent_scout
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - talentscout_net
+
+  # Visor de Datos
+  mongo-express:
+    image: mongo-express:1.0
+    container_name: talentscout_mongo_express
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_ADMINUSERNAME: admin
+      ME_CONFIG_MONGODB_ADMINPASSWORD: talentscout2026
+      ME_CONFIG_MONGODB_URL: mongodb://admin:talentscout2026@mongodb:27017/
+      ME_CONFIG_BASICAUTH: "false"
+    depends_on:
+      - mongodb
+    networks:
+      - talentscout_net
+
+volumes:
+  mongo_data:
+    driver: local
+
+networks:
+  talentscout_net:
+    driver: bridge

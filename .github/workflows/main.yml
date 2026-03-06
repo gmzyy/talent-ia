@@ -1,0 +1,106 @@
+name: STAICKA Talent Scout CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  NODE_VERSION: "20"
+  PYTHON_VERSION: "3.10"
+
+jobs:
+  # ══════════════════════════════════════════════════
+  #  Frontend: Lint → Build → Docker Image
+  # ══════════════════════════════════════════════════
+  frontend:
+    name: "Frontend (Next.js)"
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./talent-front
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: talent-front/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        env:
+          NEXT_PUBLIC_API_URL: https://api.staicka.com
+        run: npm run build
+
+  # ══════════════════════════════════════════════════
+  #  Backend: Lint → Type-check
+  # ══════════════════════════════════════════════════
+  backend:
+    name: "Backend (FastAPI)"
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./Talent-Scout
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Download SpaCy model
+        run: python -m spacy download es_core_news_md
+
+  # ══════════════════════════════════════════════════
+  #  Docker: Build & Push Multi-Service Images
+  # ══════════════════════════════════════════════════
+  docker:
+    name: "Docker Build"
+    runs-on: ubuntu-latest
+    needs: [frontend, backend]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build API image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./Talent-Scout
+          push: false
+          tags: staicka/talent-scout-api:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build Frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./talent-front
+          push: false
+          tags: staicka/talent-scout-web:latest
+          build-args: |
+            NEXT_PUBLIC_API_URL=https://api.staicka.com
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
